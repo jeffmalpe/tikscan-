@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TikScan | Overlay para OBS</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --bg2: #111118;
+    --bg3: #16161f;
+    --bg4: #1c1c28;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #f0f0f8;
+    --text2: #8888a0;
+    --text3: #555568;
+    --pink: #ff2d78;
+    --pink2: #ff6fa8;
+    --cyan: #00e5ff;
+    --cyan2: #00b8cc;
+    --purple: #a855f7;
+    --gold: #fbbf24;
+    --silver: #94a3b8;
+    --bronze: #cd7c2f;
+    --green: #22c55e;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Space Grotesk', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* NOISE TEXTURE */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* SIDEBAR */
+  .sidebar {
+    position: fixed;
+    left: 0; top: 0; bottom: 0;
+    width: 220px;
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    z-index: 100;
+    padding: 24px 16px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 36px;
+    padding: 0 4px;
+  }
+
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--pink), var(--purple));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+
+  .logo-text {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span { color: var(--pink); }
+
+  .nav-section {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    color: var(--text3);
+    text-transform: uppercase;
+    padding: 0 8px;
+    margin: 16px 0 8px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    color: var(--text2);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: all 0.15s;
+    text-decoration: none;
+    border: none;
+    background: none;
+    width: 100%;
+    text-align: left;
+  }
+
+  .nav-item:hover { background: var(--bg3); color: var(--text); }
+  .nav-item.active { background: rgba(255,45,120,0.12); color: var(--pink2); }
+  .nav-item.active .nav-icon { color: var(--pink); }
+
+  .nav-icon { font-size: 16px; width: 20px; text-align: center; flex-shrink: 0; }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  .connect-btn {
+    width: 100%;
+    padding: 11px 16px;
+    background: linear-gradient(135deg, var(--pink), #c2185b);
+    border: none;
+    border-radius: var(--radius-sm);
+    color: white;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: opacity 0.15s;
+  }
+  .connect-btn:hover { opacity: 0.9; }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--text3);
+    flex-shrink: 0;
+  }
+  .status-dot.live {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 4px var(--green); }
+    50% { box-shadow: 0 0 12px var(--green); }
+  }
+
+  /* MAIN */
+  .main {
+    margin-left: 220px;
+    min-height: 100vh;
+    position: relative;
+    z-index: 1;
+  }
+
+  .topbar {
+    height: 64px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 32px;
+    gap: 16px;
+    background: rgba(10,10,15,0.8);
+    backdrop-filter: blur(12px);
+    position: sticky;
+    top: 0;
+    z-index: 50;
+  }
+
+  .topbar h1 {
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .topbar-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .badge {
+    padding: 4px 10px;
+    border-radius: 100px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  .badge-live { background: rgba(34,197,94,0.15); color: var(--green); border: 1px solid rgba(34,197,94,0.3); }
+  .badge-offline { background: rgba(255,255,255,0.05); color: var(--text3); border: 1px solid var(--border); }
+
+  .username-chip {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 12px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    font-size: 13px;
+  }
+  .username-chip img, .avatar {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--pink), var(--purple));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: white;
+  }
+
+  /* PAGES */
+  .page { display: none; padding: 32px; }
+  .page.active { display: block; }
+
+  /* DASHBOARD */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  .stat-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .stat-card.pink::after { background: var(--pink); }
+  .stat-card.cyan::after { background: var(--cyan); }
+  .stat-card.purple::after { background: var(--purple); }
+  .stat-card.gold::after { background: var(--gold); }
+
+  .stat-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--text2);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .stat-value {
+    font-size: 28px;
+    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: -1px;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .stat-sub {
+    font-size: 12px;
+    color: var(--text3);
+  }
+
+  .stat-card.pink .stat-value { color: var(--pink2); }
+  .stat-card.cyan .stat-value { color: var(--cyan); }
+  .stat-card.purple .stat-value { color: var(--purple); }
+  .stat-card.gold .stat-value { color: var(--gold); }
+
+  /* GRID */
+  .content-grid {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 20px;
+  }
+
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .card-title {
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-actions { display: flex; gap: 8px; }
+
+  .btn-sm {
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border2);
+    background: var(--bg3);
+    color: var(--text2);
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .btn-sm:hover { background: var(--bg4); color: var(--text); }
+  .btn-sm.active { background: rgba(255,45,120,0.15); border-color: var(--pink); color: var(--pink2); }
+
+  /* RANKING TABLE */
+  .rank-list { padding: 8px 0; }
+
+  .rank-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 20px;
+    transition: background 0.1s;
+  }
+  .rank-item:hover { background: var(--bg3); }
+
+  .rank-pos {
+    width: 24px;
+    font-size: 13px;
+    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .rank-pos.gold { color: var(--gold); }
+  .rank-pos.silver { color: var(--silver); }
+  .rank-pos.bronze { color: var(--bronze); }
+  .rank-pos.other { color: var(--text3); }
+
+  .rank-avatar {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: white;
+  }
+
+  .rank-info { flex: 1; min-width: 0; }
+  .rank-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rank-sub { font-size: 11px; color: var(--text3); margin-top: 1px; }
+
+  .rank-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: right;
+  }
+
+  .rank-value .unit { font-size: 10px; font-weight: 400; color: var(--text3); display: block; }
+
+  .rank-bar-wrap {
+    position: relative;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .rank-bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; transition: width 0.5s ease; }
+
+  /* LIVE FEED */
+  .feed-list { max-height: 420px; overflow-y: auto; padding: 8px 0; }
+  .feed-list::-webkit-scrollbar { width: 3px; }
+  .feed-list::-webkit-scrollbar-track { background: transparent; }
+  .feed-list::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 2px; }
+
+  .feed-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 16px;
+    animation: fadeIn 0.3s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .feed-avatar {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: white;
+  }
+
+  .feed-content { flex: 1; min-width: 0; }
+  .feed-user { font-size: 12px; font-weight: 600; }
+  .feed-msg { font-size: 12px; color: var(--text2); margin-top: 1px; }
+
+  .feed-icon {
+    font-size: 16px;
+    flex-shrink: 0;
+    margin-top: 4px;
+  }
+
+  .feed-time { font-size: 10px; color: var(--text3); flex-shrink: 0; margin-top: 4px; }
+
+  /* OVERLAYS PAGE */
+  .overlays-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  .overlay-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .overlay-card:hover { border-color: var(--border2); transform: translateY(-2px); }
+  .overlay-card.selected { border-color: var(--pink); }
+
+  .overlay-preview {
+    height: 140px;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .overlay-info { padding: 14px 16px; }
+  .overlay-name { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .overlay-desc { font-size: 12px; color: var(--text2); }
+
+  .overlay-url-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .url-input {
+    flex: 1;
+    padding: 7px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text2);
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    outline: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .copy-btn {
+    padding: 7px 12px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.1s;
+    white-space: nowrap;
+  }
+  .copy-btn:hover { background: var(--bg4); }
+  .copy-btn.copied { background: rgba(34,197,94,0.15); color: var(--green); border-color: rgba(34,197,94,0.3); }
+
+  /* OVERLAY PREVIEWS */
+  .prev-ranking {
+    width: 200px;
+    background: rgba(0,0,0,0.85);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 10px;
+  }
+
+  .prev-title {
+    color: var(--pink);
+    font-weight: 700;
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border-bottom: 1px solid rgba(255,45,120,0.3);
+    padding-bottom: 5px;
+    margin-bottom: 6px;
+  }
+
+  .prev-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 0;
+  }
+
+  .prev-pos { width: 12px; font-size: 9px; font-weight: 700; text-align: center; }
+  .prev-av { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; }
+  .prev-name { flex: 1; font-size: 9px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prev-val { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700; }
+
+  /* SETTINGS */
+  .settings-row {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 24px;
+    margin-bottom: 24px;
+  }
+
+  .settings-nav .nav-item { border-radius: var(--radius-sm); }
+
+  .settings-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+  }
+
+  .settings-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  .settings-subtitle { font-size: 13px; color: var(--text2); margin-bottom: 24px; }
+
+  .form-group { margin-bottom: 20px; }
+  .form-label { font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 6px; display: block; letter-spacing: 0.3px; }
+  .form-input {
+    width: 100%;
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .form-input:focus { border-color: var(--pink); }
+
+  .form-select {
+    width: 100%;
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    outline: none;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%23888' viewBox='0 0 16 16'%3E%3Cpath d='M7.247 11.14 2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 12px;
+  }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .toggle-row:last-child { border-bottom: none; }
+
+  .toggle-info .toggle-label { font-size: 14px; font-weight: 500; }
+  .toggle-info .toggle-desc { font-size: 12px; color: var(--text3); margin-top: 2px; }
+
+  .toggle {
+    width: 40px; height: 22px;
+    background: var(--bg4);
+    border-radius: 11px;
+    position: relative;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+  .toggle.on { background: var(--pink); border-color: var(--pink); }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    width: 16px; height: 16px;
+    background: white;
+    border-radius: 50%;
+    top: 2px; left: 2px;
+    transition: left 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+  .toggle.on::after { left: 20px; }
+
+  .save-btn {
+    padding: 11px 24px;
+    background: linear-gradient(135deg, var(--pink), #c2185b);
+    border: none;
+    border-radius: var(--radius-sm);
+    color: white;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .save-btn:hover { opacity: 0.9; }
+
+  /* CONNECT MODAL */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: 16px;
+    padding: 32px;
+    width: 440px;
+    max-width: 90vw;
+    animation: slideUp 0.2s ease;
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .modal h2 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  .modal p { font-size: 14px; color: var(--text2); margin-bottom: 24px; }
+
+  .modal-close {
+    position: absolute;
+    top: 16px; right: 16px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    width: 28px; height: 28px;
+    cursor: pointer;
+    color: var(--text2);
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .tiktok-connect {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    margin-bottom: 12px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .tiktok-connect:hover { border-color: var(--pink); }
+
+  .tiktok-icon { font-size: 24px; }
+  .tiktok-info .ti-name { font-size: 14px; font-weight: 600; }
+  .tiktok-info .ti-sub { font-size: 12px; color: var(--text3); }
+  .tiktok-arrow { margin-left: auto; color: var(--text3); }
+
+  /* SECTION TITLE */
+  .section-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 12px;
+  }
+
+  /* NOTIFICATION */
+  .notification {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-sm);
+    padding: 12px 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    z-index: 9999;
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all 0.3s ease;
+  }
+  .notification.show { transform: translateY(0); opacity: 1; }
+  .notification.success { border-color: rgba(34,197,94,0.4); }
+
+  /* RESPONSIVE adjustments for small screens */
+  @media (max-width: 1100px) {
+    .stats-row { grid-template-columns: repeat(2, 1fr); }
+    .content-grid { grid-template-columns: 1fr; }
+    .overlays-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 3px; }
+
+  /* COLOR UTILS */
+  .c-pink { color: var(--pink2); }
+  .c-cyan { color: var(--cyan); }
+  .c-purple { color: var(--purple); }
+  .c-gold { color: var(--gold); }
+  .c-green { color: var(--green); }
+
+  .bg-pink { background: linear-gradient(135deg, #ff2d78, #ff6fa8); }
+  .bg-cyan { background: linear-gradient(135deg, #00b8cc, #00e5ff); }
+  .bg-purple { background: linear-gradient(135deg, #a855f7, #7c3aed); }
+  .bg-gold { background: linear-gradient(135deg, #f59e0b, #fbbf24); }
+  .bg-blue { background: linear-gradient(135deg, #3b82f6, #6366f1); }
+  .bg-green { background: linear-gradient(135deg, #16a34a, #22c55e); }
+  .bg-orange { background: linear-gradient(135deg, #ea580c, #f97316); }
+  .bg-teal { background: linear-gradient(135deg, #0d9488, #14b8a6); }
+
+  .sep { height: 1px; background: var(--border); margin: 12px 0; }
+
+  .empty-state {
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--text3);
+  }
+  .empty-state .es-icon { font-size: 40px; margin-bottom: 12px; }
+  .empty-state .es-text { font-size: 14px; }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<nav class="sidebar">
+  <div class="logo">
+    <div class="logo-icon">📡</div>
+    <div class="logo-text">Tik<span>Scan</span></div>
+  </div>
+
+  <div class="nav-section">Principal</div>
+  <button class="nav-item active" onclick="showPage('dashboard', this)">
+    <span class="nav-icon">⬛</span> Dashboard
+  </button>
+  <button class="nav-item" onclick="showPage('overlays', this)">
+    <span class="nav-icon">🎬</span> Overlays OBS
+  </button>
+  <button class="nav-item" onclick="showPage('rankings', this)">
+    <span class="nav-icon">🏆</span> Rankings
+  </button>
+
+  <div class="nav-section">Configurações</div>
+  <button class="nav-item" onclick="showPage('settings', this)">
+    <span class="nav-icon">⚙️</span> Configurações
+  </button>
+  <button class="nav-item" onclick="showPage('help', this)">
+    <span class="nav-icon">❓</span> Ajuda & Docs
+  </button>
+
+  <div class="sidebar-footer">
+    <div style="display:flex; align-items:center; gap:8px; padding:10px 8px; margin-bottom:12px;">
+      <div class="status-dot" id="sidebarDot"></div>
+      <span style="font-size:12px; color:var(--text2);" id="sidebarStatus">Desconectado</span>
+    </div>
+    <button class="connect-btn" onclick="openModal()">
+      <span>⚡</span> Conectar Live
+    </button>
+  </div>
+</nav>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <h1 id="pageTitle">Dashboard</h1>
+    <div class="topbar-right">
+      <span class="badge badge-offline" id="liveStatus">● OFFLINE</span>
+      <div class="username-chip">
+        <div class="avatar" id="userAvatar">?</div>
+        <span id="userHandle" style="font-size:13px;">Não conectado</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="page active" id="page-dashboard">
+    <div class="stats-row">
+      <div class="stat-card pink">
+        <div class="stat-label">💎 Gifts Totais</div>
+        <div class="stat-value" id="stat-gifts">0</div>
+        <div class="stat-sub">moedas recebidas</div>
+      </div>
+      <div class="stat-card cyan">
+        <div class="stat-label">❤️ Curtidas</div>
+        <div class="stat-value" id="stat-likes">0</div>
+        <div class="stat-sub">total da live</div>
+      </div>
+      <div class="stat-card purple">
+        <div class="stat-label">👥 Espectadores</div>
+        <div class="stat-value" id="stat-viewers">0</div>
+        <div class="stat-sub">pico: <span id="stat-peak">0</span></div>
+      </div>
+      <div class="stat-card gold">
+        <div class="stat-label">🔗 Compartilhamentos</div>
+        <div class="stat-value" id="stat-shares">0</div>
+        <div class="stat-sub">total da live</div>
+      </div>
+    </div>
+
+    <div class="content-grid">
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              🏆 Top Doadores
+              <span class="badge badge-offline" id="rankingStatus" style="font-size:10px;">Ao vivo</span>
+            </div>
+            <div class="card-actions">
+              <button class="btn-sm active" onclick="setRankFilter('gifts', this)">Gifts</button>
+              <button class="btn-sm" onclick="setRankFilter('likes', this)">Curtidas</button>
+              <button class="btn-sm" onclick="setRankFilter('shares', this)">Shares</button>
+            </div>
+          </div>
+          <div class="rank-list" id="rankList">
+            <div class="empty-state">
+              <div class="es-icon">📡</div>
+              <div class="es-text">Conecte uma live para ver o ranking</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📨 Feed ao vivo</div>
+            <button class="btn-sm" onclick="clearFeed()">Limpar</button>
+          </div>
+          <div class="feed-list" id="feedList">
+            <div class="empty-state">
+              <div class="es-icon">💬</div>
+              <div class="es-text">Aguardando eventos...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OVERLAYS -->
+  <div class="page" id="page-overlays">
+    <p style="color:var(--text2); margin-bottom:24px; font-size:14px;">Adicione estas URLs como <strong>Browser Source</strong> no OBS Studio ou TikTok Live Studio.</p>
+
+    <div class="overlays-grid" id="overlaysGrid"></div>
+  </div>
+
+  <!-- RANKINGS FULL -->
+  <div class="page" id="page-rankings">
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:20px;">
+      <div class="card">
+        <div class="card-header"><div class="card-title">💎 Top Doadores</div></div>
+        <div class="rank-list" id="fullRankGifts"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">❤️ Mais Curtidas</div></div>
+        <div class="rank-list" id="fullRankLikes"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">🔗 Mais Shares</div></div>
+        <div class="rank-list" id="fullRankShares"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="page" id="page-settings">
+    <div class="settings-row">
+      <div class="settings-nav card" style="padding:12px;">
+        <button class="nav-item active" onclick="showSettingsTab('general', this)">🔧 Geral</button>
+        <button class="nav-item" onclick="showSettingsTab('overlay', this)">🎨 Overlay</button>
+        <button class="nav-item" onclick="showSettingsTab('alerts', this)">🔔 Alertas</button>
+      </div>
+      <div>
+        <!-- GENERAL -->
+        <div class="settings-card" id="stab-general">
+          <div class="settings-title">Configurações Gerais</div>
+          <div class="settings-subtitle">Defina seu usuário do TikTok e preferências de conexão.</div>
+          <div class="form-group">
+            <label class="form-label">Usuário TikTok</label>
+            <input type="text" class="form-input" id="settingUsername" placeholder="@seuusuario" oninput="updatePreview()">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Intervalo de atualização</label>
+            <select class="form-select">
+              <option>500ms (Tempo real)</option>
+              <option selected>1s (Recomendado)</option>
+              <option>2s (Econômico)</option>
+            </select>
+          </div>
+          <div class="sep"></div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-label">Auto-reconectar</div>
+              <div class="toggle-desc">Tenta reconectar automaticamente se perder conexão</div>
+            </div>
+            <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-label">Sons de alerta</div>
+              <div class="toggle-desc">Tocar som ao receber gifts</div>
+            </div>
+            <div class="toggle" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div style="margin-top:20px;">
+            <button class="save-btn" onclick="saveSettings()">Salvar configurações</button>
+          </div>
+        </div>
+
+        <!-- OVERLAY SETTINGS -->
+        <div class="settings-card" id="stab-overlay" style="display:none;">
+          <div class="settings-title">Aparência do Overlay</div>
+          <div class="settings-subtitle">Personalize cores, fontes e layout dos overlays OBS.</div>
+          <div class="form-group">
+            <label class="form-label">Tema</label>
+            <select class="form-select">
+              <option selected>Dark Pink (Padrão)</option>
+              <option>Dark Cyan</option>
+              <option>Dark Purple</option>
+              <option>Neon Green</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Itens no ranking</label>
+            <select class="form-select">
+              <option>Top 3</option>
+              <option selected>Top 5</option>
+              <option>Top 10</option>
+            </select>
+          </div>
+          <div class="sep"></div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-label">Mostrar avatares</div>
+              <div class="toggle-desc">Exibir foto de perfil no ranking</div>
+            </div>
+            <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-label">Animações</div>
+              <div class="toggle-desc">Animar quando ranking muda</div>
+            </div>
+            <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div style="margin-top:20px;">
+            <button class="save-btn" onclick="saveSettings()">Salvar configurações</button>
+          </div>
+        </div>
+
+        <!-- ALERTS -->
+        <div class="settings-card" id="stab-alerts" style="display:none;">
+          <div class="settings-title">Alertas e Notificações</div>
+          <div class="settings-subtitle">Configure quando e como ser notificado durante a live.</div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-label">Alerta de novo seguidor</div>
+              <div class="toggle-desc">Exibir overlay quando alguém seguir</div>
+            </div>
+            <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-label">Alerta de gift</div>
+              <div class="toggle-desc">Exibir overlay ao receber gifts</div>
+            </div>
+            <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-label">Meta de curtidas</div>
+              <div class="toggle-desc">Alertar ao atingir marcos de curtidas</div>
+            </div>
+            <div class="toggle" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="form-group" style="margin-top:20px;">
+            <label class="form-label">Valor mínimo para alerta (moedas)</label>
+            <input type="number" class="form-input" value="1" min="1">
+          </div>
+          <button class="save-btn" onclick="saveSettings()">Salvar configurações</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HELP -->
+  <div class="page" id="page-help">
+    <div style="max-width:680px;">
+      <div class="card" style="padding:28px; margin-bottom:20px;">
+        <div class="card-title" style="margin-bottom:16px;">🚀 Como começar</div>
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; gap:14px; align-items:flex-start;">
+            <div style="width:28px; height:28px; border-radius:50%; background:rgba(255,45,120,0.15); border:1px solid var(--pink); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:var(--pink); flex-shrink:0;">1</div>
+            <div><div style="font-size:14px; font-weight:600; margin-bottom:3px;">Conecte sua conta TikTok</div><div style="font-size:13px; color:var(--text2);">Clique em "Conectar Live" e insira seu @ do TikTok. Inicie sua live e aguarde a detecção automática.</div></div>
+          </div>
+          <div style="display:flex; gap:14px; align-items:flex-start;">
+            <div style="width:28px; height:28px; border-radius:50%; background:rgba(255,45,120,0.15); border:1px solid var(--pink); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:var(--pink); flex-shrink:0;">2</div>
+            <div><div style="font-size:14px; font-weight:600; margin-bottom:3px;">Copie a URL do overlay</div><div style="font-size:13px; color:var(--text2);">Acesse "Overlays OBS", escolha o tipo e copie a URL gerada.</div></div>
+          </div>
+          <div style="display:flex; gap:14px; align-items:flex-start;">
+            <div style="width:28px; height:28px; border-radius:50%; background:rgba(255,45,120,0.15); border:1px solid var(--pink); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:var(--pink); flex-shrink:0;">3</div>
+            <div><div style="font-size:14px; font-weight:600; margin-bottom:3px;">Adicione no OBS como Browser Source</div><div style="font-size:13px; color:var(--text2);">No OBS, adicione uma nova fonte → Browser → cole a URL. Recomendado: 1920×1080, FPS 30.</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:24px;">
+        <div class="card-title" style="margin-bottom:16px;">❓ Perguntas frequentes</div>
+        <div style="display:flex; flex-direction:column; gap:1px;">
+          <div class="faq-item" style="padding:14px 0; border-bottom:1px solid var(--border);">
+            <div style="font-size:14px; font-weight:600; margin-bottom:4px;">Por que o ranking não atualiza?</div>
+            <div style="font-size:13px; color:var(--text2);">Certifique-se de que sua live está ativa e que você está conectado. Verifique o status no canto superior direito.</div>
+          </div>
+          <div class="faq-item" style="padding:14px 0; border-bottom:1px solid var(--border);">
+            <div style="font-size:14px; font-weight:600; margin-bottom:4px;">O overlay funciona no TikTok Live Studio?</div>
+            <div style="font-size:13px; color:var(--text2);">Sim! Adicione a URL como "Link Source" no TikTok Live Studio, da mesma forma que no OBS.</div>
+          </div>
+          <div class="faq-item" style="padding:14px 0;">
+            <div style="font-size:14px; font-weight:600; margin-bottom:4px;">Preciso deixar esta página aberta?</div>
+            <div style="font-size:13px; color:var(--text2);">Sim, mantenha o TikScan aberto em segundo plano enquanto faz a live para que os dados sejam coletados.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CONNECT MODAL -->
+<div class="modal-overlay" id="modal" onclick="closeModal(event)">
+  <div class="modal" style="position:relative;" onclick="event.stopPropagation()">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <h2>Conectar TikTok Live</h2>
+    <p>Insira seu usuário do TikTok para monitorar sua live em tempo real.</p>
+
+    <div class="form-group">
+      <label class="form-label">Usuário TikTok</label>
+      <input type="text" class="form-input" id="modalUsername" placeholder="@seuusuario">
+    </div>
+
+    <button class="connect-btn" style="width:100%; margin-bottom:16px;" onclick="connectLive()">
+      ⚡ Conectar e Monitorar
+    </button>
+
+    <div style="background:rgba(255,45,120,0.08); border:1px solid rgba(255,45,120,0.2); border-radius:8px; padding:12px 14px;">
+      <div style="font-size:12px; color:var(--text2); line-height:1.6;">
+        <strong style="color:var(--pink2);">Modo Demo disponível</strong> — Se não tiver uma live ativa, o sistema simulará dados em tempo real para você testar os overlays.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- NOTIFICATION -->
+<div class="notification" id="notification">
+  <span id="notifIcon">✓</span>
+  <span id="notifText">Ação realizada</span>
+</div>
+
+<script>
+// ---- STATE ----
+const state = {
+  connected: false,
+  username: '',
+  live: false,
+  filter: 'gifts',
+  stats: { gifts: 0, likes: 0, viewers: 0, shares: 0, peak: 0 },
+  rankings: { gifts: [], likes: [], shares: [] },
+  feed: [],
+  demoInterval: null,
+  settingsTab: 'general'
+};
+
+const COLORS = ['bg-pink','bg-cyan','bg-purple','bg-gold','bg-blue','bg-green','bg-orange','bg-teal'];
+const NAMES = ['@vitor_plays','@julinha','@thiago_live','@carol_real','@gustavo99','@manu_gifts','@pedro.tk','@ana_lives','@roberto_g','@larisinha'];
+
+// ---- PAGES ----
+function showPage(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  if (el) el.classList.add('active');
+  document.getElementById('pageTitle').textContent = el ? el.textContent.trim().replace(/^[^\w@]*/,'').trim() : id;
+  if (id === 'rankings') renderFullRankings();
+}
+
+// ---- CONNECT ----
+function openModal() { document.getElementById('modal').classList.add('open'); }
+function closeModal(e) {
+  if (!e || e.target === document.getElementById('modal')) {
+    document.getElementById('modal').classList.remove('open');
+  }
+}
+
+function connectLive() {
+  const raw = document.getElementById('modalUsername').value.trim() || 'demo_user';
+  const username = raw.startsWith('@') ? raw : '@' + raw;
+  state.username = username;
+  state.connected = true;
+  state.live = true;
+  document.getElementById('modal').classList.remove('open');
+
+  // Update UI
+  document.getElementById('userHandle').textContent = username;
+  document.getElementById('userAvatar').textContent = username[1].toUpperCase();
+  document.getElementById('liveStatus').textContent = '● AO VIVO';
+  document.getElementById('liveStatus').className = 'badge badge-live';
+  document.getElementById('sidebarDot').className = 'status-dot live';
+  document.getElementById('sidebarStatus').textContent = 'Conectado';
+  document.getElementById('rankingStatus').textContent = 'Ao vivo';
+  document.getElementById('rankingStatus').className = 'badge badge-live';
+
+  // Init rankings with some fake users
+  NAMES.forEach((n, i) => {
+    state.rankings.gifts.push({ name: n, value: Math.floor(Math.random() * 500), color: COLORS[i % COLORS.length] });
+    state.rankings.likes.push({ name: n, value: Math.floor(Math.random() * 2000), color: COLORS[i % COLORS.length] });
+    state.rankings.shares.push({ name: n, value: Math.floor(Math.random() * 200), color: COLORS[i % COLORS.length] });
+  });
+
+  startDemo();
+  showNotif('✓', '⚡ Live conectada — modo demo ativo', true);
+}
+
+function startDemo() {
+  if (state.demoInterval) clearInterval(state.demoInterval);
+  state.demoInterval = setInterval(() => {
+    // Update stats
+    state.stats.gifts += Math.floor(Math.random() * 15);
+    state.stats.likes += Math.floor(Math.random() * 80);
+    state.stats.viewers = Math.max(10, state.stats.viewers + Math.floor(Math.random() * 10 - 3));
+    state.stats.shares += Math.floor(Math.random() * 5);
+    if (state.stats.viewers > state.stats.peak) state.stats.peak = state.stats.viewers;
+
+    // Update rankings
+    const idx = Math.floor(Math.random() * NAMES.length);
+    const ridx = Math.floor(Math.random() * NAMES.length);
+    state.rankings.gifts[idx].value += Math.floor(Math.random() * 30);
+    state.rankings.likes[ridx].value += Math.floor(Math.random() * 120);
+    state.rankings.shares[Math.floor(Math.random() * NAMES.length)].value += Math.floor(Math.random() * 8);
+
+    // Add feed event
+    const events = [
+      { icon: '💎', type: 'gift', msg: 'enviou um Rose' },
+      { icon: '❤️', type: 'like', msg: 'curtiu sua live' },
+      { icon: '🔗', type: 'share', msg: 'compartilhou a live' },
+      { icon: '👤', type: 'follow', msg: 'começou a seguir' },
+      { icon: '💎', type: 'gift', msg: 'enviou um Universe' },
+      { icon: '💎', type: 'gift', msg: 'enviou um Lion' },
+    ];
+    const ev = events[Math.floor(Math.random() * events.length)];
+    const user = NAMES[Math.floor(Math.random() * NAMES.length)];
+    addFeedItem(user, ev.icon, ev.msg, COLORS[NAMES.indexOf(user) % COLORS.length]);
+
+    renderStats();
+    renderRankList();
+  }, 800);
+}
+
+function renderStats() {
+  const s = state.stats;
+  animateNumber('stat-gifts', s.gifts);
+  animateNumber('stat-likes', s.likes);
+  animateNumber('stat-viewers', s.viewers);
+  animateNumber('stat-shares', s.shares);
+  document.getElementById('stat-peak').textContent = s.peak.toLocaleString();
+}
+
+function animateNumber(id, val) {
+  const el = document.getElementById(id);
+  el.textContent = val.toLocaleString('pt-BR');
+}
+
+// ---- RANKING ----
+function setRankFilter(f, el) {
+  state.filter = f;
+  document.querySelectorAll('.card-actions .btn-sm').forEach(b => b.classList.remove('active'));
+  if (el) el.classList.add('active');
+  renderRankList();
+}
+
+function renderRankList() {
+  const data = [...state.rankings[state.filter]].sort((a,b) => b.value - a.value);
+  const container = document.getElementById('rankList');
+  if (!data.length) return;
+
+  const maxVal = data[0].value || 1;
+  const icons = { gifts: '💎', likes: '❤️', shares: '🔗' };
+  const units = { gifts: 'moedas', likes: 'curtidas', shares: 'shares' };
+  const barColors = { gifts: 'var(--pink)', likes: '#e74c9f', shares: 'var(--purple)' };
+
+  container.innerHTML = data.slice(0, 10).map((item, i) => {
+    const posClass = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : 'other';
+    const posLabel = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i+1}`;
+    const pct = Math.round((item.value / maxVal) * 100);
+    return `
+      <div class="rank-item">
+        <div class="rank-pos ${posClass}">${posLabel}</div>
+        <div class="rank-avatar ${item.color}">${item.name[1].toUpperCase()}</div>
+        <div class="rank-info">
+          <div class="rank-name">${item.name}</div>
+          <div class="rank-bar-wrap"><div class="rank-bar" style="width:${pct}%; background:${barColors[state.filter]}"></div></div>
+        </div>
+        <div class="rank-value">
+          ${item.value.toLocaleString('pt-BR')}
+          <span class="unit">${units[state.filter]}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderFullRankings() {
+  ['gifts','likes','shares'].forEach(type => {
+    const data = [...state.rankings[type]].sort((a,b) => b.value - a.value);
+    const container = document.getElementById('fullRank' + type.charAt(0).toUpperCase() + type.slice(1));
+    if (!data.length) {
+      container.innerHTML = '<div class="empty-state"><div class="es-icon">📊</div><div class="es-text">Sem dados ainda</div></div>';
+      return;
+    }
+    const maxVal = data[0].value || 1;
+    const bar = { gifts: 'var(--pink)', likes: '#e74c9f', shares: 'var(--purple)' };
+    container.innerHTML = data.map((item, i) => {
+      const posLabel = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i+1}`;
+      const pct = Math.round((item.value / maxVal) * 100);
+      return `<div class="rank-item">
+        <div class="rank-pos ${i<3?['gold','silver','bronze'][i]:'other'}">${posLabel}</div>
+        <div class="rank-avatar ${item.color}" style="width:30px;height:30px;font-size:11px;">${item.name[1].toUpperCase()}</div>
+        <div class="rank-info">
+          <div class="rank-name" style="font-size:13px;">${item.name}</div>
+          <div class="rank-bar-wrap"><div class="rank-bar" style="width:${pct}%; background:${bar[type]}"></div></div>
+        </div>
+        <div class="rank-value" style="font-size:12px;">${item.value.toLocaleString('pt-BR')}</div>
+      </div>`;
+    }).join('');
+  });
+}
+
+// ---- FEED ----
+function addFeedItem(user, icon, msg, color) {
+  const feedList = document.getElementById('feedList');
+
+  // Remove empty state
+  const empty = feedList.querySelector('.empty-state');
+  if (empty) empty.remove();
+
+  const now = new Date();
+  const time = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+  const el = document.createElement('div');
+  el.className = 'feed-item';
+  el.innerHTML = `
+    <div class="feed-avatar ${color}">${user[1].toUpperCase()}</div>
+    <div class="feed-content">
+      <div class="feed-user">${user}</div>
+      <div class="feed-msg">${msg}</div>
+    </div>
+    <div class="feed-icon">${icon}</div>
+    <div class="feed-time">${time}</div>`;
+  feedList.insertBefore(el, feedList.firstChild);
+
+  // Keep max 50 items
+  while (feedList.children.length > 50) feedList.removeChild(feedList.lastChild);
+}
+
+function clearFeed() {
+  document.getElementById('feedList').innerHTML = '<div class="empty-state"><div class="es-icon">💬</div><div class="es-text">Feed limpo</div></div>';
+}
+
+// ---- OVERLAYS ----
+const overlays = [
+  {
+    name: 'Ranking de Doadores',
+    desc: 'Top doadores com barras de progresso animadas',
+    icon: '💎',
+    color: 'var(--pink)',
+    file: 'overlay-gifts.html',
+    preview: 'gifts'
+  },
+  {
+    name: 'Ranking de Curtidas',
+    desc: 'Top usuários por curtidas na live',
+    icon: '❤️',
+    color: '#e74c9f',
+    file: 'overlay-likes.html',
+    preview: 'likes'
+  },
+  {
+    name: 'Ranking de Shares',
+    desc: 'Quem mais compartilhou sua live',
+    icon: '🔗',
+    color: 'var(--purple)',
+    file: 'overlay-shares.html',
+    preview: 'shares'
+  },
+  {
+    name: 'Stats em tempo real',
+    desc: 'Espectadores, likes e gifts ao vivo',
+    icon: '📊',
+    color: 'var(--cyan)',
+    file: 'overlay-stats.html',
+    preview: 'stats'
+  },
+  {
+    name: 'Feed de eventos',
+    desc: 'Stream de gifts, follows e likes',
+    icon: '📨',
+    color: 'var(--gold)',
+    file: 'overlay-feed.html',
+    preview: 'feed'
+  },
+  {
+    name: 'Top doador destaque',
+    desc: 'Exibe o número 1 em tamanho grande',
+    icon: '👑',
+    color: 'var(--gold)',
+    file: 'overlay-top1.html',
+    preview: 'top1'
+  }
+];
+
+function renderOverlays() {
+  const grid = document.getElementById('overlaysGrid');
+  grid.innerHTML = overlays.map((ov, i) => {
+    const url = `tikscan.live/overlay/${ov.file}${state.username ? '?user=' + encodeURIComponent(state.username) : ''}`;
+    return `
+    <div class="overlay-card" onclick="selectOverlay(this)">
+      <div class="overlay-preview" style="border-bottom:1px solid var(--border);">
+        ${generatePreview(ov.preview, ov.color)}
+      </div>
+      <div class="overlay-info">
+        <div class="overlay-name">${ov.icon} ${ov.name}</div>
+        <div class="overlay-desc">${ov.desc}</div>
+        <div class="overlay-url-row">
+          <input class="url-input" value="${url}" readonly id="url-${i}">
+          <button class="copy-btn" id="copybtn-${i}" onclick="event.stopPropagation(); copyUrl('${url}', ${i})">Copiar</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function generatePreview(type, color) {
+  const sample = [
+    { name: 'vitor_plays', val: '1.240', pct: 100 },
+    { name: 'julinha', val: '980', pct: 79 },
+    { name: 'thiago', val: '650', pct: 52 },
+  ];
+  const sampleColors = ['bg-pink','bg-cyan','bg-purple'];
+
+  if (['gifts','likes','shares'].includes(type)) {
+    return `<div class="prev-ranking">
+      <div class="prev-title" style="color:${color}">${type === 'gifts' ? '💎 Top Doadores' : type === 'likes' ? '❤️ Curtidas' : '🔗 Shares'}</div>
+      ${sample.map((s,i) => `
+        <div class="prev-row">
+          <div class="prev-pos" style="color:${i===0?'var(--gold)':i===1?'var(--silver)':'var(--bronze)'}">${['🥇','🥈','🥉'][i]}</div>
+          <div class="prev-av rank-avatar ${sampleColors[i]}" style="width:18px;height:18px;font-size:8px;">${s.name[0].toUpperCase()}</div>
+          <div class="prev-name">@${s.name}</div>
+          <div class="prev-val" style="color:${color}">${s.val}</div>
+        </div>
+        <div class="rank-bar-wrap" style="margin:0 0 4px 32px;"><div class="rank-bar" style="width:${s.pct}%; background:${color}"></div></div>
+      `).join('')}
+    </div>`;
+  }
+  if (type === 'stats') {
+    return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;">
+      ${[['💎','1.2K','Gifts'],['❤️','48K','Likes'],['👥','342','Viewers'],['🔗','89','Shares']].map(([icon,v,l]) =>
+        `<div style="background:rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.1);border-radius:6px;padding:8px;text-align:center;">
+          <div style="font-size:16px;">${icon}</div>
+          <div style="font-family:JetBrains Mono,monospace;font-size:14px;font-weight:700;color:var(--cyan);">${v}</div>
+          <div style="font-size:8px;color:var(--text3);">${l}</div>
+        </div>`
+      ).join('')}
+    </div>`;
+  }
+  if (type === 'feed') {
+    return `<div style="padding:10px;font-size:10px;width:100%;">
+      ${[['💎','@carol','enviou Rose'],['❤️','@pedro','curtiu'],['👤','@manu','seguiu']].map(([icon,u,m]) =>
+        `<div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.05);">
+          <span>${icon}</span>
+          <span style="font-weight:600;color:var(--pink2);">${u}</span>
+          <span style="color:var(--text2);">${m}</span>
+        </div>`
+      ).join('')}
+    </div>`;
+  }
+  if (type === 'top1') {
+    return `<div style="text-align:center;padding:16px;">
+      <div style="font-size:24px;">👑</div>
+      <div class="rank-avatar bg-pink" style="width:40px;height:40px;font-size:16px;margin:6px auto;">V</div>
+      <div style="font-size:12px;font-weight:700;">@vitor_plays</div>
+      <div style="font-size:11px;color:var(--gold);font-weight:700;margin-top:2px;">1.240 💎</div>
+    </div>`;
+  }
+  return '';
+}
+
+function selectOverlay(el) {
+  document.querySelectorAll('.overlay-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+function copyUrl(url, i) {
+  navigator.clipboard.writeText(url).then(() => {
+    const btn = document.getElementById('copybtn-' + i);
+    btn.textContent = '✓ Copiado!';
+    btn.className = 'copy-btn copied';
+    setTimeout(() => { btn.textContent = 'Copiar'; btn.className = 'copy-btn'; }, 2000);
+  });
+}
+
+// ---- SETTINGS ----
+function showSettingsTab(tab, el) {
+  document.querySelectorAll('[id^="stab-"]').forEach(t => t.style.display = 'none');
+  document.getElementById('stab-' + tab).style.display = 'block';
+  document.querySelectorAll('.settings-nav .nav-item').forEach(n => n.classList.remove('active'));
+  if (el) el.classList.add('active');
+}
+
+function saveSettings() {
+  const un = document.getElementById('settingUsername').value.trim();
+  if (un) {
+    const handle = un.startsWith('@') ? un : '@' + un;
+    document.getElementById('userHandle').textContent = handle;
+    document.getElementById('userAvatar').textContent = handle[1].toUpperCase();
+    state.username = handle;
+  }
+  showNotif('✓', 'Configurações salvas!', true);
+}
+
+// ---- NOTIFICATIONS ----
+function showNotif(icon, text, success) {
+  const el = document.getElementById('notification');
+  document.getElementById('notifIcon').textContent = icon;
+  document.getElementById('notifText').textContent = text;
+  el.className = 'notification show' + (success ? ' success' : '');
+  setTimeout(() => el.className = 'notification', 3000);
+}
+
+// ---- INIT ----
+renderOverlays();
+
+// Expose globally
+window.showPage = showPage;
+window.openModal = openModal;
+window.closeModal = closeModal;
+window.connectLive = connectLive;
+window.setRankFilter = setRankFilter;
+window.clearFeed = clearFeed;
+window.copyUrl = copyUrl;
+window.selectOverlay = selectOverlay;
+window.showSettingsTab = showSettingsTab;
+window.saveSettings = saveSettings;
+</script>
+</body>
+</html>

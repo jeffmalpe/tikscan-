@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>TikScan | Stats</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background: transparent; font-family: 'Space Grotesk', sans-serif; }
+
+  .widget {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 300px;
+  }
+
+  .stat {
+    background: rgba(8,8,14,0.90);
+    border-radius: 10px;
+    padding: 12px 14px;
+    border: 1px solid rgba(255,255,255,0.07);
+    backdrop-filter: blur(10px);
+    position: relative;
+    overflow: hidden;
+  }
+  .stat::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .s-pink::after { background: linear-gradient(90deg,#ff2d78,#ff6fa8); }
+  .s-cyan::after { background: linear-gradient(90deg,#00b8cc,#00e5ff); }
+  .s-purple::after { background: linear-gradient(90deg,#a855f7,#7c3aed); }
+  .s-gold::after { background: linear-gradient(90deg,#f59e0b,#fbbf24); }
+
+  .stat-icon { font-size: 18px; margin-bottom: 6px; display: block; }
+  .stat-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .s-pink .stat-value { color: #ff6fa8; }
+  .s-cyan .stat-value { color: #00e5ff; }
+  .s-purple .stat-value { color: #c084fc; }
+  .s-gold .stat-value { color: #fbbf24; }
+
+  .stat-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.35);
+  }
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="stat s-pink">
+    <span class="stat-icon">💎</span>
+    <div class="stat-value" id="gifts">0</div>
+    <div class="stat-label">Gifts</div>
+  </div>
+  <div class="stat s-cyan">
+    <span class="stat-icon">❤️</span>
+    <div class="stat-value" id="likes">0</div>
+    <div class="stat-label">Curtidas</div>
+  </div>
+  <div class="stat s-purple">
+    <span class="stat-icon">👥</span>
+    <div class="stat-value" id="viewers">0</div>
+    <div class="stat-label">Viewers</div>
+  </div>
+  <div class="stat s-gold">
+    <span class="stat-icon">🔗</span>
+    <div class="stat-value" id="shares">0</div>
+    <div class="stat-label">Shares</div>
+  </div>
+</div>
+
+<script>
+let stats = { gifts: 0, likes: 0, viewers: 100, shares: 0 };
+
+function fmt(n) {
+  if (n >= 1000) return (n/1000).toFixed(1) + 'K';
+  return n.toString();
+}
+
+function update() {
+  stats.gifts += Math.floor(Math.random() * 10);
+  stats.likes += Math.floor(Math.random() * 60);
+  stats.viewers = Math.max(10, stats.viewers + Math.floor(Math.random()*8-3));
+  stats.shares += Math.floor(Math.random() * 3);
+  document.getElementById('gifts').textContent = fmt(stats.gifts);
+  document.getElementById('likes').textContent = fmt(stats.likes);
+  document.getElementById('viewers').textContent = stats.viewers;
+  document.getElementById('shares').textContent = fmt(stats.shares);
+}
+
+update();
+setInterval(update, 1000);
+</script>
+</body>
+</html>
